@@ -1,0 +1,994 @@
+/* ==========================================================================
+   CareerPilot-AI Reusable Premium AI Loading Experience Stylesheet
+   ========================================================================== */
+
+/* Design System Variables */
+$bg-color-start: #06050b;
+$bg-color-end: #0c0a18;
+$grid-color: rgba(99, 102, 241, 0.04);
+$purple-glow: rgba(124, 58, 237, 0.15);
+$indigo-glow: rgba(99, 102, 241, 0.15);
+$cyan-glow: rgba(6, 182, 212, 0.15);
+
+$color-purple: #7c3aed;
+$color-indigo: #6366f1;
+$color-cyan: #06b6d4;
+
+$color-emerald: #10b981;
+$color-amber: #f59e0b;
+$color-red: #ef4444;
+
+$glass-bg: rgba(13, 12, 24, 0.65);
+$glass-border: rgba(255, 255, 255, 0.06);
+$glass-border-focus: rgba(124, 58, 237, 0.4);
+$glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.6);
+
+$font-sans: 'Outfit', 'Inter', -apple-system, sans-serif;
+$font-mono: 'Fira Code', 'Courier New', Courier, monospace;
+
+/* Main View Wrapper */
+.premium-loader-view {
+  min-height: 100vh;
+  width: 100vw;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at 50% 50%, $bg-color-start, $bg-color-end);
+  color: #e2e8f0;
+  font-family: $font-sans;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+
+  /* Subtle Futuristic Grid Background */
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-image: 
+      linear-gradient($grid-color 1px, transparent 1px),
+      linear-gradient(90deg, $grid-color 1px, transparent 1px);
+    background-size: 40px 40px;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  /* Animated glowing background blobs */
+  .glowing-bg-blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(100px);
+    opacity: 0.45;
+    z-index: 2;
+    pointer-events: none;
+    mix-blend-mode: screen;
+
+    &--purple {
+      width: 40vw;
+      height: 40vw;
+      background: radial-gradient(circle, $color-purple, transparent 70%);
+      top: -10vw;
+      left: -10vw;
+      animation: float-blob-1 25s infinite alternate ease-in-out;
+    }
+
+    &--indigo {
+      width: 45vw;
+      height: 45vw;
+      background: radial-gradient(circle, $color-indigo, transparent 70%);
+      bottom: -15vw;
+      right: -10vw;
+      animation: float-blob-2 30s infinite alternate ease-in-out;
+    }
+
+    &--cyan {
+      width: 35vw;
+      height: 35vw;
+      background: radial-gradient(circle, $color-cyan, transparent 70%);
+      top: 30%;
+      left: 60%;
+      animation: float-blob-3 20s infinite alternate ease-in-out;
+    }
+  }
+
+  /* Structural Containers */
+  .loader-container {
+    position: relative;
+    z-index: 10;
+    max-width: 1400px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 24px;
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+  }
+
+  /* Top Navigation / Brand Header */
+  .loader-header {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    margin-bottom: 24px;
+
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, $color-purple, $color-cyan);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 800;
+      box-shadow: 0 0 15px rgba(124, 58, 237, 0.4);
+    }
+
+    .brand-name {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      background: linear-gradient(to right, #fff, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+  }
+
+  /* Reusable Glass Card Utility */
+  .glass-card {
+    background: $glass-bg;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid $glass-border;
+    border-radius: 20px;
+    box-shadow: $glass-shadow;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.15), transparent);
+    }
+  }
+
+  /* Layout Structure */
+  .loader-content-grid {
+    display: grid;
+    grid-template-columns: 7fr 3fr;
+    gap: 24px;
+    flex-grow: 1;
+  }
+
+  .left-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .right-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  /* Page Headings */
+  .heading-wrapper {
+    text-align: left;
+    margin-bottom: 8px;
+
+    .primary-title {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.8px;
+      margin: 0 0 8px 0;
+      color: #fff;
+      line-height: 1.2;
+    }
+
+    .secondary-subtitle {
+      font-size: 0.95rem;
+      color: #94a3b8;
+      margin: 0;
+      line-height: 1.5;
+    }
+  }
+
+  /* Hero Hologram Section */
+  .hero-hologram-card {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 280px;
+    background: radial-gradient(circle at center, rgba(99, 102, 241, 0.08) 0%, transparent 70%);
+    position: relative;
+
+    .hologram-visual {
+      position: relative;
+      width: 180px;
+      height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      svg {
+        width: 100%;
+        height: 100%;
+        filter: drop-shadow(0 0 20px rgba(6, 182, 212, 0.5));
+      }
+    }
+
+    /* Floating Cards inside Hero container */
+    .floating-badge-card {
+      position: absolute;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(17, 12, 34, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #fff;
+      pointer-events: none;
+      z-index: 15;
+
+      .badge-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        font-size: 0.7rem;
+
+        &.success {
+          background: rgba($color-emerald, 0.15);
+          color: $color-emerald;
+        }
+        &.running {
+          background: rgba($color-cyan, 0.15);
+          color: $color-cyan;
+        }
+      }
+
+      &--resume {
+        top: 20px;
+        left: 30px;
+      }
+
+      &--job {
+        top: 30px;
+        right: 30px;
+      }
+
+      &--skills {
+        bottom: 20px;
+        left: 40px;
+      }
+
+      &--status {
+        bottom: 30px;
+        right: 40px;
+      }
+    }
+  }
+
+  /* Workflow Timeline Section */
+  .workflow-timeline-card {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+
+    .workflow-steps-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      position: relative;
+    }
+
+    .workflow-step-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.03);
+      transition: all 0.3s ease;
+
+      .step-icon-box {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background: rgba(255, 255, 255, 0.04);
+        color: #64748b;
+        transition: all 0.3s ease;
+      }
+
+      .step-info {
+        text-align: left;
+        
+        .step-label {
+          font-size: 0.9rem;
+          font-weight: 600;
+          color: #94a3b8;
+          margin-bottom: 2px;
+          transition: color 0.3s ease;
+        }
+
+        .step-desc {
+          font-size: 0.75rem;
+          color: #64748b;
+          line-height: 1.3;
+        }
+      }
+
+      /* State Styling */
+      &.completed {
+        background: rgba($color-emerald, 0.03);
+        border-color: rgba($color-emerald, 0.15);
+
+        .step-icon-box {
+          background: rgba($color-emerald, 0.15);
+          color: $color-emerald;
+        }
+
+        .step-info .step-label {
+          color: #e2e8f0;
+        }
+      }
+
+      &.active {
+        background: rgba($color-purple, 0.06);
+        border-color: rgba($color-purple, 0.3);
+        box-shadow: 0 0 15px rgba($color-purple, 0.15);
+
+        .step-icon-box {
+          background: linear-gradient(135deg, $color-purple, $color-indigo);
+          color: #fff;
+          box-shadow: 0 0 10px rgba($color-purple, 0.4);
+          animation: pulse-glow 2s infinite ease-in-out;
+        }
+
+        .step-info {
+          .step-label {
+            color: #fff;
+          }
+          .step-desc {
+            color: #94a3b8;
+          }
+        }
+      }
+
+      &.pending {
+        opacity: 0.5;
+      }
+    }
+  }
+
+  /* Current AI Thinking Message Bar */
+  .thinking-message-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(124, 58, 237, 0.05);
+    border: 1px solid rgba(124, 58, 237, 0.12);
+    min-height: 48px;
+    box-sizing: border-box;
+
+    .thinking-text {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: #c084fc;
+      text-shadow: 0 0 8px rgba(192, 132, 252, 0.3);
+    }
+  }
+
+  /* What CareerPilot AI is Doing explanation card */
+  .action-explanation-box {
+    text-align: center;
+    padding: 12px 24px;
+    font-size: 0.85rem;
+    color: #94a3b8;
+    background: rgba(255,255,255,0.01);
+    border-top: 1px solid rgba(255,255,255,0.03);
+    margin-top: auto;
+  }
+
+  /* Resume Insights Card */
+  .insights-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    text-align: left;
+  }
+
+  .insight-item {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    border-radius: 12px;
+    padding: 12px 16px;
+
+    .insight-label {
+      font-size: 0.75rem;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .insight-value {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+
+      .tick {
+        color: $color-emerald;
+        font-size: 0.9rem;
+      }
+    }
+  }
+
+  /* Skill Comparison Panel */
+  .skill-matching-card {
+    text-align: left;
+    
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #fff;
+      margin: 0 0 14px 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .skill-lists-wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .skill-list-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      
+      .list-label {
+        width: 100px;
+        color: #94a3b8;
+        font-weight: 600;
+        flex-shrink: 0;
+      }
+
+      .tags-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+    }
+
+    .skill-pill {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 500;
+
+      &.matched {
+        background: rgba($color-emerald, 0.1);
+        color: $color-emerald;
+        border: 1px solid rgba($color-emerald, 0.2);
+      }
+
+      &.missing {
+        background: rgba($color-red, 0.1);
+        color: $color-red;
+        border: 1px solid rgba($color-red, 0.2);
+      }
+
+      &.recommended {
+        background: rgba($color-cyan, 0.1);
+        color: $color-cyan;
+        border: 1px solid rgba($color-cyan, 0.2);
+      }
+    }
+  }
+
+  /* Sidebar: Rotating Tips Card */
+  .tips-card {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 130px;
+
+    .tips-title {
+      font-size: 0.75rem;
+      color: $color-purple;
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+
+    .tip-text-container {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+      line-height: 1.4;
+      flex-grow: 1;
+      display: flex;
+      align-items: center;
+    }
+  }
+
+  /* Sidebar: Live AI Activity Feed (Terminal) */
+  .activity-feed-card {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex-grow: 1;
+    min-height: 200px;
+
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .terminal-body {
+      background: rgba(5, 4, 10, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.03);
+      border-radius: 10px;
+      font-family: $font-mono;
+      font-size: 0.75rem;
+      padding: 12px;
+      flex-grow: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: #38bdf8;
+      max-height: 240px;
+
+      .log-line {
+        display: flex;
+        gap: 8px;
+        line-height: 1.4;
+
+        .log-timestamp {
+          color: #64748b;
+          flex-shrink: 0;
+        }
+
+        .log-message {
+          color: #a78bfa;
+        }
+      }
+    }
+  }
+
+  /* Sidebar: AI Status Card */
+  .status-card {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+
+    .status-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+
+      .status-text {
+        font-size: 0.8rem;
+        color: #94a3b8;
+        font-weight: 500;
+      }
+      .estimated-msg {
+        font-size: 0.75rem;
+        color: $color-cyan;
+        font-weight: 600;
+      }
+    }
+
+    /* Indeterminate Progress Bar */
+    .progress-bar-container {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      overflow: hidden;
+      position: relative;
+
+      .progress-fill {
+        height: 100%;
+        background: linear-gradient(90deg, $color-purple, $color-cyan);
+        border-radius: 10px;
+        transition: width 0.4s ease;
+
+        &.indeterminate {
+          width: 30%;
+          position: absolute;
+          animation: indeterminate-shimmer 2.2s infinite linear;
+        }
+      }
+    }
+
+    .secure-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: #64748b;
+      margin-top: 4px;
+
+      svg {
+        color: $color-cyan;
+        width: 14px;
+        height: 14px;
+      }
+    }
+  }
+
+  /* Shimmer / Skeleton Animation Placeholders */
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 25%,
+      rgba(255, 255, 255, 0.08) 37%,
+      rgba(255, 255, 255, 0.03) 63%
+    );
+    background-size: 400% 100%;
+    animation: shimmer-swipe 1.4s ease infinite;
+    border-radius: 4px;
+    height: 14px;
+    display: inline-block;
+
+    &.small { width: 60px; }
+    &.medium { width: 120px; }
+    &.large { width: 180px; }
+    &.block { width: 100%; height: 20px; }
+  }
+
+  /* Full Screen Success View */
+  .success-screen {
+    max-width: 550px;
+    width: 90%;
+    margin: auto;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px;
+
+    .success-icon-container {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: rgba($color-emerald, 0.1);
+      border: 2px solid rgba($color-emerald, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: $color-emerald;
+      margin-bottom: 28px;
+      box-shadow: 0 0 30px rgba($color-emerald, 0.2);
+
+      svg {
+        width: 48px;
+        height: 48px;
+      }
+    }
+
+    .success-title {
+      font-size: 2.25rem;
+      font-weight: 800;
+      color: #fff;
+      margin: 0 0 12px 0;
+      letter-spacing: -0.5px;
+    }
+
+    .success-subtitle {
+      font-size: 1.05rem;
+      color: #94a3b8;
+      margin: 0 0 32px 0;
+      line-height: 1.5;
+    }
+
+    .primary-btn {
+      width: 100%;
+      max-width: 320px;
+      background: linear-gradient(135deg, $color-purple, $color-indigo);
+      border: none;
+      border-radius: 12px;
+      color: #fff;
+      font-family: $font-sans;
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 14px 28px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 4px 20px rgba(124, 58, 237, 0.35);
+      transition: all 0.3s ease;
+
+      &:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 24px rgba(124, 58, 237, 0.5);
+      }
+
+      &:active {
+        transform: translateY(0);
+      }
+    }
+  }
+
+  /* Full Screen Error View */
+  .error-screen {
+    max-width: 500px;
+    width: 90%;
+    margin: auto;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px;
+
+    .error-icon-container {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: rgba($color-red, 0.1);
+      border: 2px solid rgba($color-red, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: $color-red;
+      margin-bottom: 24px;
+      box-shadow: 0 0 30px rgba($color-red, 0.2);
+
+      svg {
+        width: 38px;
+        height: 38px;
+      }
+    }
+
+    .error-title {
+      font-size: 1.75rem;
+      font-weight: 800;
+      color: #fff;
+      margin: 0 0 12px 0;
+    }
+
+    .error-subtitle {
+      font-size: 0.95rem;
+      color: #94a3b8;
+      margin: 0 0 28px 0;
+      line-height: 1.5;
+    }
+
+    .error-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+      max-width: 280px;
+    }
+
+    .retry-btn {
+      background: linear-gradient(135deg, $color-red, rgba($color-red, 0.8));
+      border: none;
+      color: #fff;
+      font-weight: 600;
+      font-family: $font-sans;
+      padding: 12px 24px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.95rem;
+      box-shadow: 0 4px 15px rgba(239, 68, 68, 0.25);
+      transition: all 0.3s ease;
+
+      &:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 18px rgba(239, 68, 68, 0.4);
+      }
+    }
+
+    .secondary-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      font-weight: 500;
+      font-family: $font-sans;
+      padding: 10px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s ease;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+      }
+    }
+  }
+}
+
+/* ==========================================================================
+   Keyframe Animations
+   ========================================================================== */
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(124, 58, 237, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 20px rgba(124, 58, 237, 0.7);
+  }
+}
+
+@keyframes indeterminate-shimmer {
+  0% {
+    left: -35%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+@keyframes shimmer-swipe {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes float-blob-1 {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    transform: translate(8vw, 6vw) scale(1.15);
+  }
+}
+
+@keyframes float-blob-2 {
+  0% {
+    transform: translate(0, 0) scale(1.1);
+  }
+  100% {
+    transform: translate(-10vw, -8vw) scale(0.9);
+  }
+}
+
+@keyframes float-blob-3 {
+  0% {
+    transform: translate(0, 0) scale(0.95);
+  }
+  100% {
+    transform: translate(5vw, -5vw) scale(1.1);
+  }
+}
+
+/* ==========================================================================
+   Responsive Overrides
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .premium-loader-view {
+    .loader-content-grid {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    .right-sidebar {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+    .activity-feed-card {
+      grid-column: span 2;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .premium-loader-view {
+    .loader-container {
+      padding: 16px;
+    }
+    
+    .right-sidebar {
+      grid-template-columns: 1fr;
+    }
+    
+    .activity-feed-card {
+      grid-column: span 1;
+    }
+
+    .workflow-timeline-card .workflow-steps-list {
+      grid-template-columns: 1fr;
+    }
+
+    .heading-wrapper {
+      .primary-title {
+        font-size: 1.6rem;
+      }
+    }
+    
+    .hero-hologram-card {
+      min-height: 200px;
+      
+      .hologram-visual {
+        width: 130px;
+        height: 130px;
+      }
+
+      .floating-badge-card {
+        padding: 6px 10px;
+        font-size: 0.7rem;
+        
+        &--resume { top: 10px; left: 10px; }
+        &--job { top: 20px; right: 10px; }
+        &--skills { bottom: 10px; left: 10px; }
+        &--status { bottom: 20px; right: 10px; }
+      }
+    }
+  }
+}
+
+/* Reduced Motion Overrides */
+@media (prefers-reduced-motion: reduce) {
+  .premium-loader-view {
+    .glowing-bg-blob {
+      animation: none !important;
+      transform: none !important;
+    }
+    
+    .workflow-step-item .step-icon-box {
+      animation: none !important;
+    }
+
+    .floating-badge-card {
+      animation: none !important;
+      transform: none !important;
+    }
+  }
+}

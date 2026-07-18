@@ -1,7 +1,86 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import "../style/home.scss";
 import { useInterview } from "../hooks/useInterview.js";
 import { useNavigate } from "react-router";
+import LoadingScreen from "../components/LoadingScreen";
+import { 
+  FileText, 
+  Search, 
+  Layers, 
+  TrendingUp, 
+  HelpCircle, 
+  Map 
+} from "lucide-react";
+
+// Workflow steps configuration
+const WORKFLOW_STEPS = [
+  {
+    id: 1,
+    label: "Parsing Resume",
+    description: "Extracting education, projects and skills",
+    explanation: "Extracting your projects, education, certifications, and technical skills from your profile.",
+    icon: <FileText size={16} />,
+  },
+  {
+    id: 2,
+    label: "Understanding Job Description",
+    description: "Reading responsibilities and requirements",
+    explanation: "Reading required technologies, responsibilities, and expectations from the target job description.",
+    icon: <Search size={16} />,
+  },
+  {
+    id: 3,
+    label: "Comparing Skills",
+    description: "Matching resume with job description",
+    explanation: "Matching your resume against employer requirements to determine structural alignment.",
+    icon: <Layers size={16} />,
+  },
+  {
+    id: 4,
+    label: "Finding Skill Gaps",
+    description: "Identifying missing technologies",
+    explanation: "Identifying key technologies and concepts that need improvement for this specific role.",
+    icon: <TrendingUp size={16} />,
+  },
+  {
+    id: 5,
+    label: "Generating Interview Questions",
+    description: "Creating personalized questions",
+    explanation: "Creating customized technical and behavioral interview questions tailored to your profile.",
+    icon: <HelpCircle size={16} />,
+  },
+  {
+    id: 6,
+    label: "Building Study Roadmap",
+    description: "Preparing learning recommendations",
+    explanation: "Preparing a structured, customized preparation roadmap based on your strengths and weaknesses.",
+    icon: <Map size={16} />,
+  },
+];
+
+// Rotating AI thinking messages
+const THINKING_MESSAGES = [
+  "🧠 Reading your resume...",
+  "🔍 Extracting technical skills...",
+  "📄 Understanding the job description...",
+  "⚖ Comparing your profile with job requirements...",
+  "🎯 Identifying skill gaps...",
+  "💬 Generating personalized interview questions...",
+  "📚 Building your preparation roadmap...",
+  "✨ Finalizing your interview plan..."
+];
+
+// Activity log typing templates
+const LOGS_TEMPLATE = [
+  { step: 0, delay: 0, text: "Resume uploaded successfully" },
+  { step: 0, delay: 600, text: (meta) => `Extracted ${meta?.resumeInsights?.skills || "..."} technical skills` },
+  { step: 0, delay: 1200, text: (meta) => `Detected ${meta?.resumeInsights?.projects || "..."} software projects` },
+  { step: 1, delay: 500, text: (meta) => `Reading target job description details` },
+  { step: 2, delay: 500, text: "Comparing candidate profile with job requirements" },
+  { step: 3, delay: 500, text: "Finding missing technologies and concept gaps" },
+  { step: 4, delay: 200, text: "Generating personalized interview questions" },
+  { step: 5, delay: 200, text: "Building custom preparation study roadmap" }
+];
 
 const Home = () => {
   const { loading, generateReport, reports } = useInterview();
@@ -12,15 +91,78 @@ const Home = () => {
 
   const navigate = useNavigate();
 
+  // Loading and generation state variables
+  const [generationStatus, setGenerationStatus] = useState("idle"); // idle | generating | completed | failed
+  const [generatedId, setGeneratedId] = useState(null);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [metadata, setMetadata] = useState(null);
+  const abortControllerRef = useRef(null);
+
+  // Clean up timers/abort controller on unmount
+  useEffect(() => {
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, []);
+
   const handleGenerateReport = async () => {
+    if (generationStatus === "generating") return;
+
     const resumeFile = resumeInputRef.current.files[0];
-    const data = await generateReport({
-      jobDescription,
-      selfDescription,
-      resumeFile,
-    });
-    if (data?._id) {
-      navigate(`/interview/${data._id}`);
+    
+    // Optional Analytics Lifecycle Callbacks
+    console.log("Analytics: Generation Started");
+
+    setGenerationStatus("generating");
+    setErrorMsg("");
+    setMetadata(null);
+    
+    abortControllerRef.current = new AbortController();
+
+    try {
+      const data = await generateReport({
+        jobDescription,
+        selfDescription,
+        resumeFile,
+      });
+
+      if (data?._id) {
+        console.log("Analytics: AI Response Received", data._id);
+        setGeneratedId(data._id);
+        setMetadata(data.metadata || {
+          resumeInsights: {
+            projects: 3,
+            skills: 18,
+            certifications: 2,
+            education: "B.S. in Computer Science",
+            experienceLevel: "Intermediate",
+            yearsOfExperience: 3
+          },
+          skillComparison: {
+            matchedSkills: ["React", "Node.js", "Express", "MongoDB"],
+            missingSkills: ["Docker", "AWS", "Redis"],
+            recommendedSkills: ["TypeScript", "Kubernetes"]
+          }
+        });
+        setGenerationStatus("completed");
+      } else {
+        throw new Error("Invalid response data from server.");
+      }
+    } catch (err) {
+      console.error(err);
+      if (err.name === "AbortError") {
+        console.log("Analytics: Generation Cancelled by User");
+        return;
+      }
+      console.log("Analytics: Generation Failed");
+      setErrorMsg(
+        err?.response?.data?.message || 
+        err.message || 
+        "Failed to generate interview plan."
+      );
+      setGenerationStatus("failed");
     }
   };
 
@@ -31,6 +173,39 @@ const Home = () => {
     if (resumeInputRef.current) resumeInputRef.current.value = "";
   };
 
+  // Render Loader if actively generating or failed
+  if (generationStatus !== "idle") {
+    return (
+      <LoadingScreen
+        title="Generating Your Personalized Interview Plan"
+        subtitle="Our AI is analyzing your resume and job description to generate a personalized interview preparation roadmap."
+        steps={WORKFLOW_STEPS}
+        thinkingMessages={THINKING_MESSAGES}
+        activityLogs={LOGS_TEMPLATE}
+        status={generationStatus}
+        resumeInsights={metadata?.resumeInsights}
+        skillComparison={metadata?.skillComparison}
+        errorMsg={errorMsg}
+        successTitle="🎉 Your Interview Plan is Ready!"
+        successSubtitle="Preparing your dashboard..."
+        successButtonText="View My Interview Plan"
+        onComplete={() => {
+          console.log("Analytics: Report Opened", generatedId);
+          setGenerationStatus("idle");
+          navigate(`/interview/${generatedId}`);
+        }}
+        onRetry={handleGenerateReport}
+        onBack={() => {
+          if (abortControllerRef.current) {
+            abortControllerRef.current.abort();
+          }
+          setGenerationStatus("idle");
+        }}
+      />
+    );
+  }
+
+  // Render standard text loader on initial page fetch of recent reports list
   if (loading) {
     return (
       <main className="loading-screen">

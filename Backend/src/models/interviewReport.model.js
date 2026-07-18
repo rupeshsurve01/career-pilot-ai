@@ -77,6 +77,52 @@ const preparationPlanSchema = new mongoose.Schema(
   },
 );
 
+const resumeInsightsSchema = new mongoose.Schema(
+  {
+    projects: { type: Number, default: 0 },
+    skills: { type: Number, default: 0 },
+    certifications: { type: Number, default: 0 },
+    education: { type: String, default: "" },
+    experienceLevel: { type: String, default: "" },
+    yearsOfExperience: { type: Number, default: 0 },
+  },
+  {
+    _id: false,
+  },
+);
+
+const skillComparisonSchema = new mongoose.Schema(
+  {
+    matchedSkills: [String],
+    missingSkills: [String],
+    recommendedSkills: [String],
+  },
+  {
+    _id: false,
+  },
+);
+
+const generationStatsSchema = new mongoose.Schema(
+  {
+    generationTimeMs: { type: Number },
+    modelName: { type: String },
+  },
+  {
+    _id: false,
+  },
+);
+
+const metadataSchema = new mongoose.Schema(
+  {
+    resumeInsights: { type: resumeInsightsSchema, default: () => ({}) },
+    skillComparison: { type: skillComparisonSchema, default: () => ({}) },
+    generationStats: { type: generationStatsSchema, default: () => ({}) },
+  },
+  {
+    _id: false,
+  },
+);
+
 const interviewReportSchema = new mongoose.Schema(
   {
     jobDescription: {
@@ -102,6 +148,10 @@ const interviewReportSchema = new mongoose.Schema(
     behavioralQuestions: [behavioralQuestionSchema],
     skillGaps: [skillGapSchema],
     preparationPlan: [preparationPlanSchema],
+    metadata: {
+      type: metadataSchema,
+      default: () => ({}),
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "users",
