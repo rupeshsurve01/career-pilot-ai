@@ -52,24 +52,36 @@ export async function getAllInterviewReports(signal) {
 }
 
 export async function downloadResume(id) {
-  const { data } = await api.post(`/api/interview/resume/pdf/${encodeURIComponent(id)}`, null, {
-    responseType: "blob",
-  }).catch(async (error) => {
-    const response = error.response?.data;
-    if (response instanceof Blob) {
-      const details = await response.text().then(JSON.parse).catch(() => null);
-      throw new Error(details?.message || "Failed to download the resume.");
+  console.info("[resume] requesting PDF");
+  let response;
+  try {
+    response = await api.post(`/api/interview/resume/pdf/${encodeURIComponent(id)}`, null, {
+      responseType: "blob",
+      timeout: 180000,
+    });
+  } catch (error) {
+    const body = error.response?.data;
+    const details = body instanceof Blob
+      ? await body.text().then(JSON.parse).catch(() => null)
+      : body;
+    // Axios errors contain request headers. Log only safe diagnostics.
+    console.error("[resume] request failed", {
+      status: error.response?.status,
+      code: error.code,
+      requestId: details?.requestId,
+    });
+    if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
+      throw new Error("Resume generation timed out. Please try again.", { cause: error });
     }
-    throw error;
-  });
+    if (!error.response) throw new Error("Cannot reach the server. Check your connection and try again.", { cause: error });
+    throw new Error(details?.message || `Resume request failed (HTTP ${error.response.status}). Please try again.`, { cause: error });
+  }
 
-  if (await data.slice(0, 5).text() !== "%PDF-") throw new Error("Invalid PDF response.");
-  const url = URL.createObjectURL(data);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `resume_${id}.pdf`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const { data } = response;
+  if (!(data instanceof Blob) || await data.slice(0, 5).text() !== "%PDF-") {
+    console.error("[resume] invalid PDF response", { status: response.status, type: data?.type });
+    throw new Error("The server did not return a PDF. Please try again.");
+  }
+  console.info("[resume] PDF received", { bytes: data.size });
+  return data;
 }

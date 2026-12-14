@@ -1,8 +1,7 @@
 const { GoogleGenAI } = require("@google/genai");
 const { z } = require("zod");
 
-// puppeteer is ESM in recent versions; using require() breaks on Railway/Node with ERR_REQUIRE_ESM.
-// Lazy-load it inside generatePdf() instead of at module init.
+const { renderPortableResume } = require("./resumePdf");
 
 const AI_MODELS = [process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", process.env.GEMINI_FALLBACK_MODEL].filter(Boolean);
 const MAX_RETRIES_PER_MODEL = 2;
@@ -13,80 +12,31 @@ let aiJobQueue = Promise.resolve();
 /*                               RESUME SCHEMA                                */
 /* -------------------------------------------------------------------------- */
 
+// Gemini can omit empty sections or return null. Only validate fields
+// that are used by the resume renderers.
+const field = z.string().trim().nullish().transform(value => value ?? "");
+function list(schema) {
+  return z.array(schema).nullish().transform(items => items ?? []);
+}
+const strings = list(z.string().trim()).transform(items => items.filter(Boolean));
 const resumeSchema = z.object({
-  fullName: z.string(),
-
-  role: z.string(),
-
-  email: z.string().optional().default(""),
-
-  phone: z.string().optional().default(""),
-
-  location: z.string().optional().default(""),
-
-  linkedin: z.string().optional().default(""),
-
-  github: z.string().optional().default(""),
-
-  portfolio: z.string().optional().default(""),
-
-  summary: z.string(),
-
-  skillCategories: z
-    .array(
-      z.object({
-        category: z.string(),
-        skills: z.array(z.string()),
-      }),
-    )
-    .max(6),
-
-  education: z
-    .array(
-      z.object({
-        degree: z.string(),
-        institution: z.string(),
-        duration: z.string(),
-        details: z.string(),
-      }),
-    )
-    .max(2),
-
-  certifications: z.array(z.string()).default([]),
-
-  achievements: z.array(z.string()).default([]),
-
-  toolsAndPlatforms: z.array(z.string()).default([]),
-
-  projects: z
-    .array(
-      z.object({
-        name: z.string(),
-        stack: z.string(),
-        bullets: z.array(z.string()).min(1).max(4),
-      }),
-    )
-    .max(3),
-
-  experience: z
-    .array(
-      z.object({
-        role: z.string(),
-        company: z.string(),
-        duration: z.string(),
-        bullets: z.array(z.string()).min(1).max(5),
-      }),
-    )
-    .default([]),
-});
-
-const outputSchema = resumeSchema.extend({
-  analysis: z.object({
-    matchScore: z.number().min(0).max(100),
-    missingKeywords: z.array(z.string()),
-    improvementSuggestions: z.array(z.string()),
-  }),
-});
+  fullName: field, role: field, summary: field,
+  email: field, phone: field, location: field,
+  linkedin: field, github: field, portfolio: field,
+  skillCategories: list(z.object({ category: field, skills: strings })),
+  education: list(z.object({ degree: field, institution: field, duration: field, details: field })),
+  certifications: strings,
+  achievements: strings,
+  toolsAndPlatforms: strings,
+  projects: list(z.object({ name: field, stack: field, bullets: strings })),
+  experience: list(z.object({ role: field, company: field, duration: field, bullets: strings })),
+}).refine(data => Boolean(
+  data.summary ||
+  data.skillCategories.some(item => item.skills.length) ||
+  data.experience.some(item => item.company || item.bullets.length) ||
+  data.projects.some(item => item.name || item.bullets.length) ||
+  data.education.some(item => item.degree || item.institution)
+), "Empty resume");
 
 const interviewReportSchema = z.object({
   title: z.string().min(1),
@@ -781,6 +731,7 @@ async function generatePdf(html) {
 
   const browser = await puppeteer.launch({
     headless: true,
+    timeout: 10000,
     args: ["--no-sandbox", "--disable-setuid-sandbox"],
   });
 
@@ -914,7 +865,7 @@ ${jobDescription}
 /*                           MAIN RESUME FUNCTION                             */
 /* -------------------------------------------------------------------------- */
 
-async function generateResumePdf({ resume, selfDescription, jobDescription }) {
+async function generateResumePdf({ resume, selfDescription, jobDescription }, requestId) {
   const prompt = `
 Create a modern ATS-friendly professional resume.
 
@@ -940,11 +891,6 @@ Required JSON structure:
       "skills": []
     }
   ],
-  "analysis": {
-    "matchScore": 0,
-    "missingKeywords": [],
-    "improvementSuggestions": []
-  },
   "education": [
     {
       "degree": "",
@@ -992,16 +938,34 @@ Job Description:
 ${jobDescription}
 `;
 
-  const { data: validated } = await generateStructuredJson({
-    prompt,
-    schema: outputSchema,
-  });
+  let result;
+  try {
+    result = await generateStructuredJson({ prompt, schema: resumeSchema });
+  } catch (error) {
+    if (error.status === 503) throw error;
+    const message = error instanceof SyntaxError
+      ? "The AI returned an incomplete resume. Please try again."
+      : "Could not reach the resume generation service. Please try again.";
+    throw createServiceError(message, 502, error);
+  }
 
-  const html = renderResumeHtml(validated);
-
-  const pdf = await generatePdf(html);
-
-  return pdf;
+  console.info("[resume] content ready", { requestId, model: result.model });
+  try {
+    const pdf = await generatePdf(renderResumeHtml(result.data));
+    if (pdf.subarray(0, 5).toString() !== "%PDF-") throw new Error("Invalid PDF");
+    return pdf;
+  } catch (error) {
+    // Never log the prompt, rendered HTML, provider response, or browser paths.
+    const reason = /could not find chrome/i.test(error.message) ? "chrome_missing"
+      : /failed to launch/i.test(error.message) ? "launch_failed"
+      : error.name === "TimeoutError" ? "timeout" : "render_failed";
+    console.warn("[resume] using portable PDF renderer", { requestId, reason });
+    try {
+      return renderPortableResume(result.data);
+    } catch (cause) {
+      throw createServiceError("Could not render the resume as a PDF.", 500, cause);
+    }
+  }
 }
 
 module.exports = {

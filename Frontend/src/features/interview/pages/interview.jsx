@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft, Check, ChevronDown, Download, LoaderCircle } from "lucide-react";
 import { downloadResume, getInterviewReportById } from "../services/interview.api";
@@ -86,12 +86,29 @@ function Plan({ plan }) {
   const [downloading, setDownloading] = useState(false);
   const [pdfError, setPdfError] = useState("");
 
+  const saveLink = useRef(null);
+  const [pdfUrl, setPdfUrl] = useState("");
+  const filename = `resume_${plan._id}.pdf`;
+
+  useEffect(() => {
+    if (!pdfUrl) return;
+    try {
+      saveLink.current.click();
+      console.info("[resume] download handed to browser");
+    } catch (error) {
+      console.warn("[resume] use the manual save link", { reason: error.name });
+    }
+    return () => URL.revokeObjectURL(pdfUrl);
+  }, [pdfUrl]);
+
   async function handleDownload() {
     setDownloading(true);
     setPdfError("");
     try {
-      await downloadResume(plan._id);
+      const pdf = await downloadResume(plan._id);
+      setPdfUrl(URL.createObjectURL(pdf));
     } catch (error) {
+      console.error("[resume] download failed", { reason: error.name });
       setPdfError(error.message || "Unable to download your resume.");
     } finally {
       setDownloading(false);
@@ -107,9 +124,18 @@ function Plan({ plan }) {
           <p>Interview plan · {new Date(plan.createdAt).toLocaleDateString("en-GB", { dateStyle: "long" })}</p>
         </div>
         <div className="pdf">
-          <button className="primary" disabled={downloading} onClick={handleDownload}>
-            {downloading ? <><LoaderCircle size={18} />Preparing PDF…</> : <><Download size={18} />Download resume</>}
-          </button>
+          {pdfUrl ? (
+            <>
+              <a ref={saveLink} className="primary" href={pdfUrl} download={filename}>
+                <Download size={18} />Save PDF again
+              </a>
+              <p role="status">PDF ready. Use the link if the download didn’t start.</p>
+            </>
+          ) : (
+            <button type="button" className="primary" disabled={downloading} onClick={handleDownload}>
+              {downloading ? <><LoaderCircle size={18} />Preparing PDF…</> : <><Download size={18} />Download resume</>}
+            </button>
+          )}
           {pdfError && <p role="alert">{pdfError}</p>}
         </div>
       </header>

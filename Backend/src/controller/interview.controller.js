@@ -1,3 +1,4 @@
+const { randomUUID } = require("node:crypto");
 const Report = require("../models/interviewReport.model");
 const ai = require("../services/ai.service");
 
@@ -90,13 +91,35 @@ async function getAllInterviewController(req, res) {
 }
 
 async function generateResumePdfController(req, res) {
+  const requestId = randomUUID();
+  const start = Date.now();
+  let stage = "report lookup";
+  console.info("[resume] download requested", { requestId });
   try {
     const report = await findReport(req, "resume jobDescription selfDescription");
-    if (!report) return res.status(404).json(notFound);
-    const pdf = await ai.generateResumePdf(report);
+    if (!report) {
+      console.warn("[resume] plan unavailable", { requestId });
+      return res.status(404).json({ ...notFound, requestId });
+    }
+    stage = "resume generation";
+    const pdf = await ai.generateResumePdf(report, requestId);
+    stage = "PDF response";
+    if (!Buffer.isBuffer(pdf) || pdf.subarray(0, 5).toString() !== "%PDF-") {
+      throw new Error("Invalid PDF");
+    }
     res.attachment(`resume_${report._id}.pdf`).send(pdf);
+    console.info("[resume] PDF sent", { requestId, bytes: pdf.length, elapsedMs: Date.now() - start });
   } catch (error) {
-    sendFailure(res, error, "Failed to generate the resume PDF. Please try again.");
+    const source = error.cause ?? error;
+    const status = stage === "report lookup" ? 503 :
+      [502, 503].includes(error.status) ? error.status : 500;
+    console.error("[resume] download failed", {
+      requestId, stage, status, elapsedMs: Date.now() - start,
+      reason: source.name, code: source.cause?.code || source.code || source.status,
+    });
+    const message = stage === "report lookup" ? "Report storage is unavailable. Please try again later." :
+      status === 500 ? "Could not create a PDF. Please try again." : error.message;
+    return res.status(status).json({ message, requestId });
   }
 }
 

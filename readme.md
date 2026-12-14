@@ -109,7 +109,7 @@ CareerPilot-AI/
 
 ## Running locally
 
-Use Node.js 22.13 or newer, a MongoDB instance and a Google Gemini API key. Puppeteer needs its compatible Chrome installation and system libraries for resume exports.
+Use Node.js 22.13 or newer, a MongoDB instance and a Google Gemini API key. Resume exports use Chrome through Puppeteer when available. If Chrome cannot launch or print, a simpler, searchable PDF is generated from the same tailored content. Its built-in fonts support Western European characters. Use Chrome for other scripts.
 
 ### Backend
 
@@ -128,6 +128,10 @@ The dashboard opens directly. Enter a job description and either describe your e
 The browser stores a random history key in local storage and sends it in the `X-Report-History` header. The API stores the key's SHA-256 hash alongside the plan and source text in MongoDB. Report lists, details and PDF exports require the same key. Existing account records remain untouched and are excluded from browser histories.
 
 Anyone using the same browser profile can see its plans. Clearing site data loses access without deleting the database records. If local storage is disabled, history lasts only until the page reloads. Gemini receives the submitted profile and job description for generation.
+
+### Troubleshooting resume downloads
+
+Check the browser console and backend terminal for `[resume]` messages. A failed request includes a request ID when the server can respond. Match it to the backend log to distinguish missing plans, AI errors and rendering problems. If your browser blocks the automatic save, use **Save PDF again** on the report.
 
 ### Deployment and checks
 
