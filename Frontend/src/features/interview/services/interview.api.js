@@ -1,111 +1,75 @@
 import axios from "axios";
 
+const storageKey = "careerpilot.reportHistory";
+let temporaryKey;
+
+function historyKey() {
+  if (temporaryKey) return temporaryKey;
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const key = Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
+  try {
+    const stored = localStorage.getItem(storageKey);
+    if (stored && /^[a-f0-9]{64}$/.test(stored)) return stored;
+    localStorage.setItem(storageKey, key);
+  } catch {
+    // Storage may be disabled. Keep navigation working for this page lifetime.
+    temporaryKey = key;
+  }
+  return key;
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
-  withCredentials: true,
+  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:3000",
+  timeout: 120000,
 });
 
-// TEMP DEBUG: log failing request details (remove after diagnosing)
 api.interceptors.request.use((config) => {
-  try {
-    const url = `${config.baseURL || ""}${config.url || ""}`;
-    console.log("[API request]", {
-      method: config.method,
-      url,
-      baseURL: config.baseURL,
-      path: config.url,
-      withCredentials: config.withCredentials,
-    });
-  } catch {
-    // ignore
-  }
-
+  config.headers.set("X-Report-History", historyKey());
   return config;
 });
 
-api.interceptors.response.use(
-  (res) => {
-    try {
-      console.log("[API response]", {
-        url: `${res.config.baseURL || ""}${res.config.url || ""}`,
-        status: res.status,
-      });
-    } catch {
-      // ignore
+export async function generateInterviewReport({ jobDescription, selfDescription, resumeFile, signal }) {
+  const form = new FormData();
+  form.append("jobDescription", jobDescription);
+  form.append("selfDescription", selfDescription);
+  if (resumeFile) form.append("single", resumeFile);
+
+  const { data } = await api.post("/api/interview/", form, { signal });
+  if (!data?.interviewReport?._id) throw new Error("The server returned an incomplete plan.");
+  return data.interviewReport;
+}
+
+export async function getInterviewReportById(id, signal) {
+  const { data } = await api.get(`/api/interview/report/${encodeURIComponent(id)}`, { signal });
+  if (data?._id !== id) throw new Error("Could not load this interview plan.");
+  return data;
+}
+
+export async function getAllInterviewReports(signal) {
+  const { data } = await api.get("/api/interview/", { signal, timeout: 15000 });
+  if (!Array.isArray(data)) throw new Error("Could not load recent plans.");
+  return data;
+}
+
+export async function downloadResume(id) {
+  const { data } = await api.post(`/api/interview/resume/pdf/${encodeURIComponent(id)}`, null, {
+    responseType: "blob",
+  }).catch(async (error) => {
+    const response = error.response?.data;
+    if (response instanceof Blob) {
+      const details = await response.text().then(JSON.parse).catch(() => null);
+      throw new Error(details?.message || "Failed to download the resume.");
     }
-    return res;
-  },
-  (error) => {
-    console.log("[API error]", {
-      message: error?.message,
-      url:
-        `${error?.config?.baseURL || ""}${error?.config?.url || ""}`,
-      status: error?.response?.status,
-      responseData: error?.response?.data,
-    });
-    return Promise.reject(error);
-  },
-);
-
-
-/**
- * @description Service to generate interview report based on user self description, resume and job description.
- */
-export const generateInterviewReport = async ({
-  jobDescription,
-  selfDescription,
-  resumeFile,
-}) => {
-  const formData = new FormData();
-  formData.append("jobDescription", jobDescription);
-  formData.append("resumeDescription", selfDescription);
-  formData.append("selfDescription", selfDescription);
-  if (resumeFile) {
-    formData.append("single", resumeFile);
-  }
-
-  const response = await api.post("/api/interview/", formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
+    throw error;
   });
 
-  return response.data;
-};
-
-/**
- * @description Service to get interview report by interviewId.
- */
-export const getInterviewReportById = async (interviewId) => {
-  const response = await api.get(`/api/interview/report/${interviewId}`);
-
-  return { interviewReport: response.data };
-};
-
-/**
- * @description Service to get all interview reports of logged in user.
- */
-export const getAllInterviewReports = async () => {
-  const response = await api.get("/api/interview/");
-
-  return { interviewReports: response.data };
-};
-
-/**
- * @description Service to generate resume pdf based on user self description, resume content and job description.
- */
-
-export const generateResumePdf = async ({ interviewReportId }) => {
-  const response = await api.post(
-    `/api/interview/resume/pdf/${interviewReportId}`,
-    null,
-    {
-      responseType: "blob",
-      headers: {
-        Accept: "application/pdf",
-      },
-    },
-  );
-
-  return response.data;
-};
+  if (await data.slice(0, 5).text() !== "%PDF-") throw new Error("Invalid PDF response.");
+  const url = URL.createObjectURL(data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `resume_${id}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

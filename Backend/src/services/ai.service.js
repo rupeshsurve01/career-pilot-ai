@@ -4,13 +4,7 @@ const { z } = require("zod");
 // puppeteer is ESM in recent versions; using require() breaks on Railway/Node with ERR_REQUIRE_ESM.
 // Lazy-load it inside generatePdf() instead of at module init.
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GOOGLE_GENAI_API_KEY,
-});
-
-const PRIMARY_MODEL = "gemini-2.5-flash";
-const FALLBACK_MODELS = ["gemini-2.0-flash"];
-const AI_MODELS = [PRIMARY_MODEL, ...FALLBACK_MODELS];
+const AI_MODELS = [process.env.GEMINI_MODEL || "gemini-3.5-flash-lite", process.env.GEMINI_FALLBACK_MODEL].filter(Boolean);
 const MAX_RETRIES_PER_MODEL = 2;
 const BASE_RETRY_DELAY_MS = 1500;
 let aiJobQueue = Promise.resolve();
@@ -45,7 +39,6 @@ const resumeSchema = z.object({
         skills: z.array(z.string()),
       }),
     )
-    .min(2)
     .max(6),
 
   education: z
@@ -57,7 +50,6 @@ const resumeSchema = z.object({
         details: z.string(),
       }),
     )
-    .min(1)
     .max(2),
 
   certifications: z.array(z.string()).default([]),
@@ -71,10 +63,9 @@ const resumeSchema = z.object({
       z.object({
         name: z.string(),
         stack: z.string(),
-        bullets: z.array(z.string()).min(2).max(4),
+        bullets: z.array(z.string()).min(1).max(4),
       }),
     )
-    .min(1)
     .max(3),
 
   experience: z
@@ -83,7 +74,7 @@ const resumeSchema = z.object({
         role: z.string(),
         company: z.string(),
         duration: z.string(),
-        bullets: z.array(z.string()).min(2).max(5),
+        bullets: z.array(z.string()).min(1).max(5),
       }),
     )
     .default([]),
@@ -185,11 +176,11 @@ function isMissingModelError(error) {
   return status === 404 || String(error?.message || "").includes("not found");
 }
 
-function isAuthConfigurationError(error) {
+function isProviderConfigurationError(error) {
   const status = error?.status || error?.error?.status || error?.error?.code;
   const message = String(error?.message || "");
 
-  return status === 401 || message.includes("API key should be set");
+  return status === 401 || status === 403 || message.includes("API_KEY_INVALID") || message.includes("API key should be set");
 }
 
 function createServiceError(message, status, cause) {
@@ -223,6 +214,7 @@ async function generateStructuredJson({ prompt, schema }) {
       );
     }
 
+    const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_GENAI_API_KEY, httpOptions: { timeout: 50000 } });
     let lastError = null;
 
     for (const model of AI_MODELS) {
@@ -249,15 +241,14 @@ async function generateStructuredJson({ prompt, schema }) {
           const validated = schema.safeParse(parsed);
 
           if (!validated.success) {
-            console.log(JSON.stringify(validated.error.format(), null, 2));
-            throw new Error("AI response did not match required format.");
+            throw new SyntaxError("AI response did not match required format.");
           }
 
-          return validated.data;
+          return { data: validated.data, model };
         } catch (error) {
           lastError = error;
 
-          if (isAuthConfigurationError(error)) {
+          if (isProviderConfigurationError(error)) {
             throw createServiceError(
               "AI service is not configured right now. Please try again later.",
               503,
@@ -350,18 +341,18 @@ function renderResumeHtml(data) {
 
   if (data.email)
     contactItems.push(
-      `<a href="mailto:${data.email}">${icons.email} ${escapeHtml(data.email)}</a>`,
+      `<a href="mailto:${escapeHtml(data.email)}">${icons.email} ${escapeHtml(data.email)}</a>`,
     );
   if (data.phone)
     contactItems.push(`<span>${icons.phone} ${escapeHtml(data.phone)}</span>`);
   if (data.location)
     contactItems.push(`<span>${icons.loc} ${escapeHtml(data.location)}</span>`);
-  if (data.linkedin)
+  if (/^https?:\/\//i.test(data.linkedin))
     contactItems.push(
-      `<a href="${data.linkedin}">${icons.linkedin} LinkedIn</a>`,
+      `<a href="${escapeHtml(data.linkedin)}">${icons.linkedin} LinkedIn</a>`,
     );
-  if (data.github)
-    contactItems.push(`<a href="${data.github}">${icons.github} GitHub</a>`);
+  if (/^https?:\/\//i.test(data.github))
+    contactItems.push(`<a href="${escapeHtml(data.github)}">${icons.github} GitHub</a>`);
 
   const contactLine = contactItems.join("");
   const hasSummary = Boolean(data.summary?.trim());
@@ -464,7 +455,7 @@ function renderResumeHtml(data) {
 <!DOCTYPE html>
 <html>
 <head>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta charset="UTF-8">
 <style>
  :root {
   --primary: #0f172a;
@@ -793,28 +784,14 @@ async function generatePdf(html) {
     args: ["--no-sandbox", "--disable-setuid-sandbox"],
   });
 
-  const page = await browser.newPage();
-
-  await page.setContent(html, {
-    waitUntil: "networkidle0",
-  });
-
-  const pdf = Buffer.from(
-    await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: {
-        top: "0",
-        bottom: "0",
-        left: "0",
-        right: "0",
-      },
-    }),
-  );
-
-  await browser.close();
-
-  return pdf;
+  try {
+    const page = await browser.newPage();
+    await page.setJavaScriptEnabled(false);
+    await page.setContent(html, { waitUntil: "load" });
+    return Buffer.from(await page.pdf({ format: "A4", printBackground: true }));
+  } finally {
+    await browser.close();
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -915,7 +892,7 @@ Job Description:
 ${jobDescription}
 `;
 
-  const result = await generateStructuredJson({
+  const { data: result, model } = await generateStructuredJson({
     prompt,
     schema: interviewReportSchema,
   });
@@ -926,7 +903,7 @@ ${jobDescription}
     }
     result.metadata.generationStats = {
       generationTimeMs: Date.now() - startTime,
-      modelName: "Gemini 2.5 Flash",
+      modelName: model,
     };
   }
 
@@ -1001,7 +978,8 @@ Rules:
 - Rewrite the content to align with the 'Job Description' while staying factually accurate.
 - Incorporate the 'Self Description' to personalize the professional summary.
 - Keep bullet points short.
-- Provide STRICTLY between 2 and 6 skillCategories. Do not exceed 6.
+- Use up to 6 skill categories, 2 education entries and 3 projects. Use 1-4 bullets per project and 1-5 per job.
+- Never invent personal details, experience or credentials. Use empty strings and arrays for missing fields.
 - Fit within one page.
 
 Resume:
@@ -1014,7 +992,7 @@ Job Description:
 ${jobDescription}
 `;
 
-  const validated = await generateStructuredJson({
+  const { data: validated } = await generateStructuredJson({
     prompt,
     schema: outputSchema,
   });

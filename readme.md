@@ -81,7 +81,6 @@ Google Gemini AI
 ## AI & Tools
 
 * Google Gemini API
-* JWT Authentication
 * Puppeteer
 * Multer
 * Zod Validation
@@ -108,54 +107,33 @@ CareerPilot-AI/
 
 ---
 
-# ⚙️ Setup
+## Running locally
 
-## Clone Repository
+Use Node.js 22.13 or newer, a MongoDB instance and a Google Gemini API key. Puppeteer needs its compatible Chrome installation and system libraries for resume exports.
 
-```bash id="jy09eh"
-git clone https://github.com/rupeshsurve01/CareerPilot-AI.git
-cd CareerPilot-AI
-```
+### Backend
 
----
+In the `Backend` directory, run `npm ci`. If `.env` does not already exist, copy `.env.example` to `.env`. Set `MONGO_URI` and `GOOGLE_GENAI_API_KEY` on the server. You can override the model with `GEMINI_MODEL`.
 
-## Backend Setup
+Run `npm run dev` for development or `npm start` to serve the API. The default port is 3000.
 
-```bash id="gw97de"
-cd Backend
-npm install
-```
+### Frontend
 
-Create `.env`
+In a second terminal, open the `Frontend` directory and run `npm ci` followed by `npm run dev`. Open http://localhost:5173. Set `VITE_API_BASE_URL` to the backend origin if you change the default http://localhost:3000.
 
-```id="tw2g4g"
-PORT=3000
-MONGODB_URI=your_mongodb_connection_string
-GOOGLE_GENAI_API_KEY=your_gemini_api_key
-JWT_SECRET=your_secret_key
-```
+### Report history
 
-Run:
+The dashboard opens directly. Enter a job description and either describe your experience or upload a PDF with selectable text up to 3 MB.
 
-```bash id="p0s6uy"
-npm run dev
-```
+The browser stores a random history key in local storage and sends it in the `X-Report-History` header. The API stores the key's SHA-256 hash alongside the plan and source text in MongoDB. Report lists, details and PDF exports require the same key. Existing account records remain untouched and are excluded from browser histories.
 
----
+Anyone using the same browser profile can see its plans. Clearing site data loses access without deleting the database records. If local storage is disabled, history lasts only until the page reloads. Gemini receives the submitted profile and job description for generation.
 
-## Frontend Setup
+### Deployment and checks
 
-```bash id="t7y5m0"
-cd Frontend
-npm install
-npm run dev
-```
+Deploy the backend and frontend together. Set `FRONTEND_ORIGIN` on the backend to your frontend origin, or a comma-separated list of origins. Set `VITE_API_BASE_URL` at frontend build time. On Netlify, publish `Frontend/dist` after building. The included redirect handles direct visits to report pages. Set request limits and monitor AI usage before opening the service to public traffic.
 
----
-
-# 📸 Screenshots
-
-<img width="100%" alt="project-image" src="YOUR_SCREENSHOT_LINK_HERE"/>
+Run `npm test` in `Backend` for in-memory API tests with simulated MongoDB, Gemini and PDF export. Run `npm run lint` and `npm run build` in `Frontend`.
 
 ---
 

@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import "../style/home.scss";
-import { useInterview } from "../hooks/useInterview.js";
+import { generateInterviewReport, getAllInterviewReports } from "../services/interview.api.js";
 import { useNavigate } from "react-router";
 import LoadingScreen from "../components/LoadingScreen";
 import { 
@@ -16,7 +16,7 @@ import {
 const WORKFLOW_STEPS = [
   {
     id: 1,
-    label: "Parsing Resume",
+    label: "Reading Your Profile",
     description: "Extracting education, projects and skills",
     explanation: "Extracting your projects, education, certifications, and technical skills from your profile.",
     icon: <FileText size={16} />,
@@ -60,7 +60,7 @@ const WORKFLOW_STEPS = [
 
 // Rotating AI thinking messages
 const THINKING_MESSAGES = [
-  "🧠 Reading your resume...",
+  "🧠 Reading your profile...",
   "🔍 Extracting technical skills...",
   "📄 Understanding the job description...",
   "⚖ Comparing your profile with job requirements...",
@@ -72,10 +72,10 @@ const THINKING_MESSAGES = [
 
 // Activity log typing templates
 const LOGS_TEMPLATE = [
-  { step: 0, delay: 0, text: "Resume uploaded successfully" },
-  { step: 0, delay: 600, text: (meta) => `Extracted ${meta?.resumeInsights?.skills || "..."} technical skills` },
-  { step: 0, delay: 1200, text: (meta) => `Detected ${meta?.resumeInsights?.projects || "..."} software projects` },
-  { step: 1, delay: 500, text: (meta) => `Reading target job description details` },
+  { step: 0, delay: 0, text: "Profile submitted" },
+  { step: 0, delay: 600, text: (meta) => `Extracted ${meta?.resumeInsights?.skills ?? "..."} technical skills` },
+  { step: 0, delay: 1200, text: (meta) => `Detected ${meta?.resumeInsights?.projects ?? "..."} software projects` },
+  { step: 1, delay: 500, text: "Reading target job description details" },
   { step: 2, delay: 500, text: "Comparing candidate profile with job requirements" },
   { step: 3, delay: 500, text: "Finding missing technologies and concept gaps" },
   { step: 4, delay: 200, text: "Generating personalized interview questions" },
@@ -83,134 +83,101 @@ const LOGS_TEMPLATE = [
 ];
 
 const Home = () => {
-  const { loading, generateReport, reports } = useInterview();
   const [jobDescription, setJobDescription] = useState("");
   const [selfDescription, setSelfDescription] = useState("");
-  const resumeInputRef = useRef();
   const [resume, setResume] = useState(null);
-
+  const [reports, setReports] = useState([]);
+  const [historyError, setHistoryError] = useState("");
+  const [generationStatus, setGenerationStatus] = useState("idle");
+  const [generated, setGenerated] = useState(null);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const abortControllerRef = useRef(null);
   const navigate = useNavigate();
 
-  // Loading and generation state variables
-  const [generationStatus, setGenerationStatus] = useState("idle"); // idle | generating | completed | failed
-  const [generatedId, setGeneratedId] = useState(null);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [metadata, setMetadata] = useState(null);
-  const abortControllerRef = useRef(null);
-
-  // Clean up timers/abort controller on unmount
   useEffect(() => {
+    const history = new AbortController();
+    getAllInterviewReports(history.signal)
+      .then(setReports)
+      .catch(() => {
+        if (!history.signal.aborted) setHistoryError("Could not load recent plans. Refresh to try again.");
+      });
     return () => {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      history.abort();
+      abortControllerRef.current?.abort();
     };
   }, []);
 
+  const selectResume = (file) => {
+    if (!file) return;
+    setResume(null);
+    if (!/\.pdf$/i.test(file.name) || !file.size || file.size > 3 * 1024 * 1024) {
+      setErrorMsg("Choose a non-empty PDF up to 3 MB.");
+      return;
+    }
+    setErrorMsg("");
+    setResume(file);
+  };
+
   const handleGenerateReport = async () => {
     if (generationStatus === "generating") return;
+    if (!jobDescription.trim() || (!resume && !selfDescription.trim())) {
+      setErrorMsg("Enter a job description and either upload your resume or describe your experience.");
+      return;
+    }
 
-    const resumeFile = resumeInputRef.current.files[0];
-    
-    // Optional Analytics Lifecycle Callbacks
-    console.log("Analytics: Generation Started");
-
+    setAttempt((n) => n + 1);
     setGenerationStatus("generating");
     setErrorMsg("");
-    setMetadata(null);
-    
-    abortControllerRef.current = new AbortController();
-
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     try {
-      const data = await generateReport({
-        jobDescription,
-        selfDescription,
-        resumeFile,
+      const data = await generateInterviewReport({
+        jobDescription: jobDescription.trim(),
+        selfDescription: selfDescription.trim(),
+        resumeFile: resume,
+        signal: controller.signal,
       });
-
-      if (data?._id) {
-        console.log("Analytics: AI Response Received", data._id);
-        setGeneratedId(data._id);
-        setMetadata(data.metadata || {
-          resumeInsights: {
-            projects: 3,
-            skills: 18,
-            certifications: 2,
-            education: "B.S. in Computer Science",
-            experienceLevel: "Intermediate",
-            yearsOfExperience: 3
-          },
-          skillComparison: {
-            matchedSkills: ["React", "Node.js", "Express", "MongoDB"],
-            missingSkills: ["Docker", "AWS", "Redis"],
-            recommendedSkills: ["TypeScript", "Kubernetes"]
-          }
-        });
-        setGenerationStatus("completed");
-      } else {
-        throw new Error("Invalid response data from server.");
-      }
+      if (controller.signal.aborted) return;
+      setGenerated(data);
+      setGenerationStatus("completed");
     } catch (err) {
-      console.error(err);
-      if (err.name === "AbortError") {
-        console.log("Analytics: Generation Cancelled by User");
-        return;
-      }
-      console.log("Analytics: Generation Failed");
-      setErrorMsg(
-        err?.response?.data?.message || 
-        err.message || 
-        "Failed to generate interview plan."
-      );
+      if (controller.signal.aborted) return;
+      setErrorMsg(err.response?.data?.message || err.message || "Could not generate your plan.");
       setGenerationStatus("failed");
     }
   };
+
+  const openPlan = useCallback(() => {
+    navigate(`/interview/${generated._id}`);
+  }, [generated, navigate]);
 
   const handleClearResume = (e) => {
     e.preventDefault();
     e.stopPropagation();
     setResume(null);
-    if (resumeInputRef.current) resumeInputRef.current.value = "";
+    setErrorMsg("");
   };
 
-  // Render Loader if actively generating or failed
   if (generationStatus !== "idle") {
     return (
       <LoadingScreen
+        key={attempt}
         title="Generating Your Personalized Interview Plan"
-        subtitle="Our AI is analyzing your resume and job description to generate a personalized interview preparation roadmap."
+        subtitle="Our AI is analyzing your profile and the job requirements to build your preparation roadmap."
         steps={WORKFLOW_STEPS}
         thinkingMessages={THINKING_MESSAGES}
         activityLogs={LOGS_TEMPLATE}
         status={generationStatus}
-        resumeInsights={metadata?.resumeInsights}
-        skillComparison={metadata?.skillComparison}
+        resumeInsights={generated?.metadata?.resumeInsights}
+        skillComparison={generated?.metadata?.skillComparison}
         errorMsg={errorMsg}
-        successTitle="🎉 Your Interview Plan is Ready!"
-        successSubtitle="Preparing your dashboard..."
+        successTitle="Your Interview Plan is Ready!"
         successButtonText="View My Interview Plan"
-        onComplete={() => {
-          console.log("Analytics: Report Opened", generatedId);
-          setGenerationStatus("idle");
-          navigate(`/interview/${generatedId}`);
-        }}
+        onComplete={openPlan}
         onRetry={handleGenerateReport}
-        onBack={() => {
-          if (abortControllerRef.current) {
-            abortControllerRef.current.abort();
-          }
-          setGenerationStatus("idle");
-        }}
+        onBack={() => setGenerationStatus("idle")}
       />
-    );
-  }
-
-  // Render standard text loader on initial page fetch of recent reports list
-  if (loading) {
-    return (
-      <main className="loading-screen">
-        <h1>Loading your interview plan...</h1>
-      </main>
     );
   }
 
@@ -253,6 +220,8 @@ const Home = () => {
               <span className="badge badge--required">Required</span>
             </div>
             <textarea
+              value={jobDescription}
+              aria-label="Target job description"
               onChange={(e) => {
                 setJobDescription(e.target.value);
               }}
@@ -298,6 +267,11 @@ const Home = () => {
               <label
                 className={`dropzone ${resume ? "dropzone--uploaded" : ""}`}
                 htmlFor="resume"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  selectResume(e.dataTransfer.files[0]);
+                }}
               >
                 <span className="dropzone__icon">
                   {resume ? (
@@ -340,6 +314,7 @@ const Home = () => {
                     <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       {resume.name}
                       <button 
+                        aria-label="Remove resume"
                         onClick={handleClearResume}
                         style={{ 
                           background: 'rgba(255,255,255,0.1)', 
@@ -349,26 +324,26 @@ const Home = () => {
                           padding: '2px 8px',
                           cursor: 'pointer'
                         }}
-                      >✕</button>
+                      >&times;</button>
                     </span>
                   ) : "Click to upload or drag & drop"}
                 </p>
 
                 <p className="dropzone__subtitle">
                   {resume
-                    ? "Resume uploaded successfully"
-                    : "PDF or DOCX (Max 5MB)"}
+                    ? "Resume selected"
+                    : "PDF with selectable text (max 3 MB)"}
                 </p>
 
                 <input
-                  ref={resumeInputRef}
                   hidden
                   type="file"
                   id="resume"
                   name="resume"
-                  accept=".pdf,.docx"
+                  accept=".pdf,application/pdf"
                   onChange={(e) => {
-                    setResume(e.target.files[0]);
+                    selectResume(e.target.files[0]);
+                    e.target.value = "";
                   }}
                 />
               </label>
@@ -388,6 +363,8 @@ const Home = () => {
                 onChange={(e) => {
                   setSelfDescription(e.target.value);
                 }}
+                value={selfDescription}
+                maxLength={10000}
                 id="selfDescription"
                 name="selfDescription"
                 className="panel__textarea panel__textarea--short"
@@ -436,7 +413,7 @@ const Home = () => {
         {/* Card Footer */}
         <div className="interview-card__footer">
           <span className="footer-info">
-            AI-Powered Strategy Generation &bull; Approx 30s
+            {errorMsg ? <span role="alert">{errorMsg}</span> : "AI-powered strategy generation • Approx. 30s"}
           </span>
           <button onClick={handleGenerateReport} className="generate-btn">
             <svg
@@ -453,7 +430,7 @@ const Home = () => {
         </div>
       </div>
 
-      {/* Recent Reports List */}
+      {historyError && <p role="alert">{historyError}</p>}
       {reports?.length > 0 && (
         <section className="recent-reports">
           <h2>My Recent Interview Plans</h2>
@@ -481,9 +458,7 @@ const Home = () => {
 
       {/* Page Footer */}
       <footer className="page-footer">
-        <a href="#">Privacy Policy</a>
-        <a href="#">Terms of Service</a>
-        <a href="#">Help Center</a>
+        Plans are available in this browser only. Clearing site data removes access to them.
       </footer>
     </div>
   );

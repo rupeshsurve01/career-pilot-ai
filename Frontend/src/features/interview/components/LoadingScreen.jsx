@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { 
   Cpu, 
@@ -6,7 +6,6 @@ import {
   Loader2, 
   AlertCircle, 
   ShieldCheck, 
-  ArrowRight, 
   FileText, 
   Search, 
   LineChart, 
@@ -17,8 +16,6 @@ import {
   Lightbulb, 
   User, 
   Code, 
-  Award, 
-  Folder 
 } from "lucide-react";
 import { useLoadingWorkflow } from "../hooks/useLoadingWorkflow";
 import "../style/loading.scss";
@@ -32,15 +29,7 @@ const AnimatedCounter = ({ from = 0, to, duration = 800 }) => {
   useEffect(() => {
     let start = from;
     const end = parseInt(to, 10);
-    if (isNaN(end)) {
-      setCount(to);
-      return;
-    }
-    if (start === end) {
-      setCount(end);
-      return;
-    }
-    
+    if (!Number.isFinite(end) || start === end) return;
     const range = end - start;
     let current = start;
     const increment = end > start ? 1 : -1;
@@ -67,17 +56,6 @@ const AnimatedCounter = ({ from = 0, to, duration = 800 }) => {
 const AIHero = ({ activeStepIndex, resumeInsights, status }) => {
   const shouldReduceMotion = useReducedMotion();
 
-  // Floating animation configuration
-  const floatTransition = (delay = 0) => ({
-    y: shouldReduceMotion ? 0 : [0, -6, 0],
-    transition: {
-      duration: 3,
-      repeat: Infinity,
-      ease: "easeInOut",
-      delay,
-    }
-  });
-
   return (
     <div className="hero-hologram-card">
       <div className="hologram-visual">
@@ -96,7 +74,7 @@ const AIHero = ({ activeStepIndex, resumeInsights, status }) => {
         transition={shouldReduceMotion ? {} : { duration: 3, repeat: Infinity, ease: "easeInOut" }}
       >
         <FileText size={14} className="text-indigo-400" />
-        <span>Resume.pdf</span>
+        <span>Profile</span>
         <span className={`badge-icon ${activeStepIndex > 0 ? 'success' : 'running'}`}>
           {activeStepIndex > 0 ? <CheckCircle2 size={12} /> : <Loader2 size={12} className="animate-spin" />}
         </span>
@@ -122,7 +100,7 @@ const AIHero = ({ activeStepIndex, resumeInsights, status }) => {
         <Code size={14} className="text-cyan-400" />
         <span>Skills</span>
         <span className="text-xs text-cyan-400 font-bold ml-1">
-          {resumeInsights?.skills ? (
+          {resumeInsights?.skills != null ? (
             <AnimatedCounter to={resumeInsights.skills} />
           ) : (
             "..."
@@ -225,7 +203,7 @@ const ResumeInsights = ({ insights }) => {
           <div className="insight-value">
             {insights ? (
               <>
-                <span className="tick">✔</span>
+                <span className="tick">&#10003;</span>
                 <AnimatedCounter to={insights.projects} /> Projects
               </>
             ) : (
@@ -239,7 +217,7 @@ const ResumeInsights = ({ insights }) => {
           <div className="insight-value">
             {insights ? (
               <>
-                <span className="tick">✔</span>
+                <span className="tick">&#10003;</span>
                 <AnimatedCounter to={insights.skills} /> Skills
               </>
             ) : (
@@ -253,7 +231,7 @@ const ResumeInsights = ({ insights }) => {
           <div className="insight-value">
             {insights ? (
               <>
-                <span className="tick">✔</span>
+                <span className="tick">&#10003;</span>
                 <AnimatedCounter to={insights.certifications} /> Certifications
               </>
             ) : (
@@ -267,9 +245,9 @@ const ResumeInsights = ({ insights }) => {
           <div className="insight-value">
             {insights ? (
               <>
-                <span className="tick">✔</span>
+                <span className="tick">&#10003;</span>
                 <span className="text-xs truncate max-w-[120px]" title={insights.experienceLevel}>
-                  {insights.experienceLevel || "Intermediate"}
+                  {insights.experienceLevel || "Not specified"}
                 </span>
               </>
             ) : (
@@ -415,7 +393,8 @@ const ActivityFeed = ({ logs }) => {
 
   useEffect(() => {
     if (terminalEndRef.current) {
-      terminalEndRef.current.scrollIntoView({ behavior: "smooth" });
+      const panel = terminalEndRef.current.parentElement;
+      panel.scrollTop = panel.scrollHeight;
     }
   }, [logs.length]);
 
@@ -514,6 +493,7 @@ const SuccessScreen = ({ successTitle, successSubtitle, successButtonText, onCom
 
       <h2 className="success-title">{successTitle}</h2>
       <p className="success-subtitle">{successSubtitle}</p>
+      <button ref={buttonRef} className="primary-btn" onClick={onComplete}>{successButtonText}</button>
 
     </motion.div>
   );

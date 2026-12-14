@@ -1,48 +1,40 @@
 const express = require("express");
-const cookieParser = require("cookie-parser");
-const cors = require("cors")
+const cors = require("cors");
+const multer = require("multer");
+const interviewRouter = require("./routes/interview.routes");
 
 const app = express();
-
-
-app.use(express.json()); 
-app.use(cookieParser());
-const corsOrigins = (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
+const origins = (process.env.FRONTEND_ORIGIN ||
+  "http://localhost:5173,http://127.0.0.1:5173,https://carrierpilot-ai.netlify.app")
   .split(",")
-  .map((s) => s.trim())
+  .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
-app.use(
-  cors({
-    origin: (origin, cb) => {
-      // If you want strict allowlist, ensure FRONTEND_ORIGIN matches exactly.
-      // For now, reflect the requesting origin (safer for production setups with correct CORS).
-      if (!origin) return cb(null, true);
-      return cb(null, true);
-    },
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-  }),
-);
-
-app.options("/", cors({ origin: true, credentials: true }));
-
-
+app.use(cors({
+  origin: origins,
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "X-Report-History"],
+}));
+app.use(express.json());
 
 app.get("/", (req, res) => {
-    res.json({
-        success: true,
-        message: "CareerPilot AI Backend Running"
-    });
+  res.json({ success: true, message: "CareerPilot AI Backend Running" });
 });
 
-// require all thr routes here
-const authRouter = require("./routes/auth.routes");
-const interviewRouter = require("./routes/interview.routes")
-
-// using all the routes here
-app.use("/api/auth", authRouter);
 app.use("/api/interview", interviewRouter);
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error instanceof multer.MulterError) {
+    const tooLarge = error.code === "LIMIT_FILE_SIZE";
+    return res.status(tooLarge ? 413 : 400).json({
+      message: tooLarge ? "Resume must be 3 MB or smaller." : "Invalid upload. Use one PDF and check the text length.",
+    });
+  }
+  if (error.status === 400 || error.status === 413) {
+    return res.status(error.status).json({ message: "Invalid or oversized request." });
+  }
+  res.status(500).json({ message: "Could not process your request. Please try again." });
+});
 
 module.exports = app;

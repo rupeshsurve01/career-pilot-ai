@@ -152,9 +152,10 @@ const interviewReportSchema = new mongoose.Schema(
       type: metadataSchema,
       default: () => ({}),
     },
-    user: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "users",
+    historyHash: {
+      type: String,
+      required: true,
+      select: false,
     },
     title: {
       type: String,
@@ -165,6 +166,8 @@ const interviewReportSchema = new mongoose.Schema(
     timestamps: true,
   },
 );
+
+interviewReportSchema.index({ historyHash: 1, createdAt: -1 });
 
 const interviewReportModel = mongoose.model(
   "InterviewReport",

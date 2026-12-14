@@ -1,187 +1,107 @@
-const interviewReportModel = require("../models/interviewReport.model");
-const {
-  generateInterviewReport,
-  generateResumePdf,
-} = require("../services/ai.service");
+const Report = require("../models/interviewReport.model");
+const ai = require("../services/ai.service");
 
-// NOTE: `pdf-parse` is intentionally loaded lazily inside request handlers.
-// Railway/containers sometimes crash on module init with incompatible Node/polyfill behavior.
+const publicFields = "_id title matchScore createdAt technicalQuestions behavioralQuestions skillGaps preparationPlan metadata";
+const notFound = { message: "This interview plan wasn't found in this browser's history." };
 
-function sendAiErrorResponse(res, error, fallbackMessage) {
-  const status = error?.status || error?.error?.status || error?.error?.code;
-
-  if (status === 503) {
-    return res.status(503).json({
-      message:
-        error.message ||
-        "AI service is busy right now. Please try again in a moment.",
-    });
+async function readResume(buffer) {
+  if (buffer.subarray(0, 5).toString() !== "%PDF-") return "";
+  const { PDFParse } = await import("pdf-parse");
+  const parser = new PDFParse({ data: buffer });
+  try {
+    const { pages } = await parser.getText();
+    return pages.map((page) => page.text).join("\n").trim();
+  } finally {
+    await parser.destroy();
   }
-
-  return res.status(500).json({
-    message: fallbackMessage,
-  });
 }
 
-async function generateInterViewReportController(req, res) {
-  const start = Date.now();
-  try {
-    const { resumeDescription, selfDescription, jobDescription } = req.body;
-    let resumeText = "";
+function text(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
 
-    if (req.file?.buffer) {
-      try {
-        // Lazy import so the whole app doesn't crash during startup
-        // if pdf-parse is incompatible with the runtime.
-        const pdfStart = Date.now();
-        const { PDFParse } = await import("pdf-parse");
+function sendFailure(res, error, fallback) {
+  if (error.status === 503) {
+    return res.status(503).json({ message: error.message });
+  }
+  if (error.name?.startsWith("Mongo") || error.name === "MongooseError") {
+    return res.status(503).json({ message: "Report storage is unavailable. Please try again later." });
+  }
+  return res.status(500).json({ message: fallback });
+}
 
-        const parser = new PDFParse({ data: req.file.buffer });
-        const resumeContent = await parser.getText();
-        resumeText = resumeContent.text;
-        
-        console.log(resumeText);
-        await parser.destroy();
+async function generateInterviewReportController(req, res) {
+  const jobDescription = text(req.body?.jobDescription);
+  const selfDescription = text(req.body?.selfDescription) || text(req.body?.resumeDescription);
+  if (!jobDescription || jobDescription.length > 5000) {
+    return res.status(400).json({ message: "Enter a job description of up to 5,000 characters." });
+  }
+  if (selfDescription.length > 10000) {
+    return res.status(400).json({ message: "Limit your profile to 10,000 characters." });
+  }
 
-        const pdfEnd = Date.now();
-        console.log("PDF Parse:", pdfEnd - pdfStart, "ms");
-      } catch (err) {
-        console.warn(
-          "PDF parsing failed; continuing without extracted resume text.",
-          err?.message || err,
-        );
-        // If pdf parsing fails, keep resumeText empty and allow AI generation to use other fields.
-      }
+  let resume = "";
+  if (req.file) {
+    try {
+      resume = await readResume(req.file.buffer);
+    } catch {
+      // Invalid, encrypted or unreadable files must not silently produce an empty profile.
     }
+    if (!resume) {
+      return res.status(400).json({
+        message: "Could not read the resume. Upload a PDF with selectable text or remove it and enter your profile.",
+      });
+    }
+  }
+  if (!resume && !selfDescription) {
+    return res.status(400).json({ message: "Upload a PDF or enter your profile." });
+  }
 
-    const aiStart = Date.now();
-    const interViewReportByAi = await generateInterviewReport({
-      resume: resumeText,
-      selfDescription: selfDescription || resumeDescription || "",
-      jobDescription,
-    });
-
-    const aiEnd = Date.now();
-    console.log("Gemini:", aiEnd - aiStart, "ms");
-
-    const title =
-      interViewReportByAi?.title?.trim() ||
-      jobDescription?.split("\n")[0]?.trim() ||
-      "Interview Report";
-
-    const dbStart = Date.now();
-
-    const interviewReport = await interviewReportModel.create({
-      user: req.user.id,
-      resume: resumeText,
-      selfDescription: selfDescription || resumeDescription || "",
-      jobDescription,
-      ...interViewReportByAi,
-      title,
-    });
-
-    const dbEnd = Date.now();
-    console.log("Mongo Save:", dbEnd - dbStart, "ms");
-
-    const end = Date.now();
-    console.log("Response time:", end - start, "ms");
-
+  try {
+    const inputs = { resume, selfDescription, jobDescription };
+    const generated = await ai.generateInterviewReport(inputs);
+    const report = await Report.create({ ...generated, ...inputs, historyHash: req.historyHash });
     res.status(201).json({
-      message: "Interview Report Generated Sucessfully",
-      interviewReport,
+      interviewReport: { ...generated, _id: report._id, createdAt: report.createdAt },
     });
   } catch (error) {
-    console.error(error);
-
-    return sendAiErrorResponse(
-      res,
-      error,
-      "Failed to generate interview report.",
-    );
-  } finally {
-     const end = Date.now();
-     console.log("Total API Time:", end - start, "ms");
+    sendFailure(res, error, "Failed to generate the interview plan. Please try again.");
   }
+}
+
+function findReport(req, fields) {
+  const id = req.params.interviewId;
+  if (!/^[a-f0-9]{24}$/i.test(id)) return null;
+  return Report.findOne({ _id: id, historyHash: req.historyHash }).select(fields).lean();
 }
 
 async function getInterviewReportByIdController(req, res) {
-  const { interviewId } = req.params;
-
-  const interviewReport = await interviewReportModel.findOne({
-    _id: interviewId,
-    user: req.user.id,
-  });
-
-  if (!interviewReport) {
-    return res.status(404).json({
-      message: "Interview Report Not Found.",
-    });
-  }
-
-  return res.status(200).json(interviewReport);
+  const report = await findReport(req, publicFields);
+  if (!report) return res.status(404).json(notFound);
+  res.json(report);
 }
 
 async function getAllInterviewController(req, res) {
-  const interviewReports = await interviewReportModel
-    .find({ user: req.user.id })
+  const reports = await Report.find({ historyHash: req.historyHash })
     .sort({ createdAt: -1 })
-    .select(
-      "-resume -selfDescription -jobDescription -_v -technicalQuestions -behavioralQuestions -skillGaps -preparationPlan",
-    );
-
-  return res.status(200).json(interviewReports);
+    .select("_id title matchScore createdAt")
+    .lean();
+  res.json(reports);
 }
-
-/**
- * @description Controller to generate resume PDF based on user self description, resume and job description.
- */
 
 async function generateResumePdfController(req, res) {
   try {
-    const { interviewReportId } = req.params;
-
-    const interviewReport =
-      await interviewReportModel.findById(interviewReportId);
-
-    if (!interviewReport) {
-      return res.status(404).json({
-        message: "Interview report not found.",
-      });
-    }
-
-    const { resume, jobDescription, selfDescription } = interviewReport;
-
-    const pdfBuffer = await generateResumePdf({
-      resume,
-      jobDescription,
-      selfDescription,
-    });
-
-    if (!pdfBuffer) {
-      return res.status(500).json({
-        message: "PDF generation failed",
-      });
-    }
-
-    res.setHeader("Content-Type", "application/pdf");
-
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename=resume_${interviewReportId}.pdf`,
-    );
-
-    res.setHeader("Content-Length", pdfBuffer.length);
-
-    return res.end(pdfBuffer);
+    const report = await findReport(req, "resume jobDescription selfDescription");
+    if (!report) return res.status(404).json(notFound);
+    const pdf = await ai.generateResumePdf(report);
+    res.attachment(`resume_${report._id}.pdf`).send(pdf);
   } catch (error) {
-    console.log("PDF ERROR:", error);
-
-    return sendAiErrorResponse(res, error, "Failed to generate resume PDF.");
+    sendFailure(res, error, "Failed to generate the resume PDF. Please try again.");
   }
 }
 
 module.exports = {
-  generateInterViewReportController,
+  generateInterviewReportController,
   getInterviewReportByIdController,
   getAllInterviewController,
   generateResumePdfController,

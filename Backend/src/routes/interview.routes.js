@@ -1,23 +1,24 @@
 const express = require("express");
-const authMiddleware = require("../middleware/auth.middleware");
-const interviewController = require("../controller/interview.controller")
-const upload = require('../middleware/file.middleware')
+const { createHash } = require("node:crypto");
+const controller = require("../controller/interview.controller");
+const upload = require("../middleware/file.middleware");
 
-const interviewRouter = express.Router();
+const router = express.Router();
 
-interviewRouter.post("/", authMiddleware.authUser, upload.single("single"), interviewController.generateInterViewReportController);
+// Never query an unscoped history, including legacy reports without a hash.
+router.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  const key = req.get("X-Report-History");
+  if (!key || !/^[a-f0-9]{64}$/.test(key)) {
+    return res.status(400).json({ message: "Missing or invalid browser history key." });
+  }
+  req.historyHash = createHash("sha256").update(key).digest("hex");
+  next();
+});
 
-interviewRouter.get("/report/:interviewId", authMiddleware.authUser, interviewController.getInterviewReportByIdController)
+router.post("/", upload.single("single"), controller.generateInterviewReportController);
+router.get("/", controller.getAllInterviewController);
+router.get("/report/:interviewId", controller.getInterviewReportByIdController);
+router.post("/resume/pdf/:interviewId", controller.generateResumePdfController);
 
-interviewRouter.get("/", authMiddleware.authUser, interviewController.getAllInterviewController)
-
-/**
- * @route GET /api/interview/resume/pdf
- * @description generate resume pdf on the basis of user self description, resume content and job description.
- * @access private
- */
-interviewRouter.post("/resume/pdf/:interviewReportId", authMiddleware.authUser, interviewController.generateResumePdfController)
-
-
-
-module.exports = interviewRouter
+module.exports = router;
